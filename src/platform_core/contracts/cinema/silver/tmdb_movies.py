@@ -5,22 +5,12 @@ from pyspark.sql.types import (
     IntegerType,
     LongType,
     StringType,
-    StructField,
     StructType,
     TimestampType,
 )
 
 from platform_core.contracts.model import TableContract
-
-
-def _col(name, dtype, nullable, comment, **extra):
-    return StructField(
-        name=name,
-        dataType=dtype,
-        nullable=nullable,
-        metadata={"comment": comment, **extra},
-    )
-
+from platform_core.contracts.utils.columns import _col
 
 TMDB_MOVIES = TableContract(
     name="tmdb_movies",
