@@ -42,3 +42,20 @@ def create_table(
         f"'comment' = {_sql_string(contract.description)}, "
         f"'contract_version' = '{contract.version}')"
     )
+
+
+def create_all_tables(
+    spark: SparkSession,
+    tables: tuple[TableContract, ...],
+    env: str,
+    base_location: str
+) -> None:
+    """Create all silver tables for the given contracts."""
+    
+    for contract in tables:
+        if spark.catalog.tableExists(contract.qualified_name(env)):
+            print(f"Table {contract.qualified_name(env)} already exists, skipping.")
+            continue
+        
+        location = f"{base_location}/{contract.layer}/{contract.domain}/{contract.name}"
+        create_table(spark, contract, env, location)

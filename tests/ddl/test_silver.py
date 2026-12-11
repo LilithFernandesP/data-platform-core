@@ -5,7 +5,7 @@ from pyspark.sql.types import DateType, LongType, StringType, StructField, Struc
 
 from platform_core.contracts.cinema.silver import TABLES
 from platform_core.contracts.model import TableContract
-from platform_core.ddl.silver import create_table
+from platform_core.ddl.silver import create_all_tables, create_table
 
 
 def _field(name, dtype, comment="A column."):
@@ -138,3 +138,52 @@ def test_real_contracts(spark_session, created, table):
         column = columns[field.name]
         assert column.dataType.simpleString() == field.dataType.simpleString()
         assert column.metadata["comment"] == field.metadata["comment"]
+
+
+@pytest.fixture
+def database(spark_session, contract):
+    """
+    Fixture with the empty database of the test contract, dropped afterwards.
+    """
+    name = contract.qualified_name("test").split(".")[0]
+    spark_session.sql(f"CREATE DATABASE IF NOT EXISTS {name}")
+    yield name
+    spark_session.sql(f"DROP DATABASE IF EXISTS {name} CASCADE")
+
+
+def _table_names(spark_session, database):
+    return {t.name for t in spark_session.catalog.listTables(database)}
+
+
+def test_create_all_tables(spark_session, database, contract, tmp_path):
+    """
+    Test that every contract becomes a table, each one in its own
+    <base>/<layer>/<domain>/<table> folder.
+    """
+    tables = (contract, replace(contract, name="people"))
+
+    create_all_tables(spark_session, tables, "test", str(tmp_path))
+
+    assert _table_names(spark_session, database) == {"movies", "people"}
+    for table in tables:
+        assert (tmp_path / "silver" / "test_domain" / table.name).is_dir()
+
+
+def test_create_all_tables_twice_keeps_data(
+    spark_session, database, contract, tmp_path
+):
+    """
+    Test that a second run skips the existing table, keeping its rows,
+    and still creates the new one that comes after it.
+    """
+    create_all_tables(spark_session, (contract,), "test", str(tmp_path))
+    spark_session.sql(
+        f"INSERT INTO {contract.qualified_name('test')} "
+        "VALUES (1, 'Avatar', DATE '2026-12-11')"
+    )
+
+    tables = (contract, replace(contract, name="people"))
+    create_all_tables(spark_session, tables, "test", str(tmp_path))
+
+    assert spark_session.table(contract.qualified_name("test")).count() == 1
+    assert _table_names(spark_session, database) == {"movies", "people"}
